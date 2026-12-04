@@ -1,0 +1,395 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usetheme{metropolis}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+
+\title{WIS --- Web Intelligence Agentic System}
+\subtitle{Evidence-first web intelligence, from cited answers to autonomous research}
+\author{Internal --- WIS platform}
+\date{2026-11-27}
+
+\newcommand{\wis}[1]{\texttt{#1}}
+
+\begin{document}
+
+\maketitle
+
+\begin{frame}[shrink]{Executive summary}
+  \textbf{WIS} (Web Intelligence Agentic System) is an internal research and web-intelligence platform.
+  A user asks in natural language; WIS searches the live web, reads and extracts content
+  (text, images, video, documents), verifies every claim against its source, returns a
+  \textbf{cited answer} with drill-down evidence.
+
+  \vspace{0.5em}
+  \textbf{The product bet:} \emph{people do not need more answers, they need answers they can check.}
+  \begin{itemize}
+    \item Every factual sentence is bound to a \textbf{byte span, image region, or video timestamp} (an \emph{anchor}).
+    \item If evidence is missing, WIS \textbf{says so instead of guessing} (\emph{evidence or silence}).
+    \item Coverage, gaps, confidence, cost, and degradation are always explicit.
+  \end{itemize}
+
+  \vspace{0.5em}
+  \textbf{v1 scope is deliberately narrow:} read and research, ending in a cited report.
+  Write actions, monitoring, and delivery integrations follow only after the evidence pipeline is proven.
+\end{frame}
+
+\begin{frame}[shrink]{Problem and opportunity}
+  \begin{table}
+    \centering\small
+    \begin{tabular}{@{}p{0.47\textwidth}p{0.47\textwidth}@{}}
+      \toprule
+      \textbf{Problem today} & \textbf{Consequence} \\
+      \midrule
+      Analysts manually search, open, read, cross-check 10--40 pages per question & Hours per brief; inconsistent coverage \\
+      Chat assistants produce fluent but unverifiable prose & Rework, trust loss, reputational risk \\
+      Scrapers / RPA break when sites change & Maintenance cost; silent data gaps \\
+      Existing tools report success without evidence & Decisions made on invented confidence \\
+      Research artifacts scattered across tabs and docs & No audit trail, no reuse \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \vspace{0.5em}
+  \textbf{Opportunity:} one system that converts a question into an \textbf{auditable dossier} ---
+  claim, source, span, timestamp, confidence --- and later performs controlled web actions under approval.
+\end{frame}
+
+\begin{frame}[shrink]{Vision, goals, scope}
+  \textbf{Vision:} \emph{Every answer is a dossier: claim, source, span, timestamp, confidence.}
+
+  \vspace{0.4em}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Goals (measured)}
+      \begin{itemize}
+        \item G1 Research time: $\geq$60\% reduction on golden set
+        \item G2 Auditable: evidence precision $\geq$95\%; zero unsupported claims
+        \item G3 Honest open web: every blocked/paywalled/stale source labelled
+        \item G4 Cheap: median $\leq$\$0.05 per query
+        \item G5 Reusable platform: same API powers UI, CLI, workflows
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{v1 in scope}\\[0.2em]
+      \footnotesize
+      NL query + scope; multi-engine search; static/JS/PDF/image/video/audio; authorized access ladder;
+      autonomous read loop (A4); cited answer + evidence viewer; coverage statement; follow-ups;
+      Markdown + PDF export; run history + replay; cost/budget display; REST API + CLI; admin config.\\[0.4em]
+      \textbf{v1 non-goals}\\[0.2em]
+      multi-tenant SaaS; billing; write actions; monitoring/alerting; Slack/email; non-English UI;
+      fine-tuning; CAPTCHA solving; residential proxies (multi-tenant \& write path are later phases).
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[shrink]{Users and journey}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Primary persona --- ``Maya, research analyst''}\\[0.2em]
+      \footnotesize
+      15--30 questions/week; must defend every number in a meeting; currently keeps 20 tabs open.
+      Success: a brief she can send without re-checking, and click any sentence to see the exact paragraph.\\[0.5em]
+      \textbf{Secondary persona --- ``Arun, engineer''}\\[0.2em]
+      \footnotesize
+      Automate a weekly question; read results as JSON; stable API; a trace when something fails.
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{Journey (UC-1)}\\[0.2em]
+      \footnotesize
+      Maya types a question $\rightarrow$ sees a one-line plan + live status (``searching 8 sources'')
+      $\rightarrow$ TL;DR + findings with [1]-style chips $\rightarrow$ clicks a chip, sees source paragraph
+      + timestamp $\rightarrow$ reads coverage note (``2 sources paywalled'') $\rightarrow$ asks a follow-up
+      $\rightarrow$ exports PDF.\\[0.5em]
+      \textbf{Use cases v1:} cited brief; claim drill-down; vendor comparison; long PDF/video summary;
+      re-run + compare; PDF export. \textbf{v2:} form filling; change monitoring; digests.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[shrink]{Core primitive: the Stochastic--Deterministic Boundary (SDB)}
+  The single most important concept. Every model-proposed action crosses \textbf{one SDB}:
+
+  \vspace{0.4em}
+  \centering
+  \small
+  \setlength{\fboxsep}{6pt}
+  \fbox{\begin{minipage}{0.92\textwidth}
+    \texttt{model $\rightarrow$ PROPOSER (typed) $\rightarrow$ VERIFIER (accept | reject(reason)) $\rightarrow$ COMMIT (once) $\rightarrow$ REJECT SIGNAL back to model}
+  \end{minipage}}
+
+  \vspace{0.6em}
+  \raggedright
+  \begin{enumerate}
+    \item \textbf{Proposer} emits a typed object validated against a tool schema.
+    \item \textbf{Verifier} checks identity, authorization closure, policy, preconditions, freshness, type correctness. \emph{No side effects.}
+    \item \textbf{Commit} executes exactly once with an idempotency key; executed bytes are hashed into the audit log.
+    \item \textbf{Reject signal} is a typed, actionable error returned to the proposer --- never a silent retry.
+  \end{enumerate}
+
+  \vspace{0.4em}
+  This one primitive gives coordination, state, and control boundaries, and makes
+  ``model proposes, system decides'' testable. (P13: \emph{every stochastic step crosses an SDB}.)
+\end{frame}
+
+\begin{frame}[shrink]{Architecture: containers (C4)}
+  \centering\small
+  \setlength{\fboxsep}{5pt}
+  \begin{tabular}{@{}c@{}}
+    \fbox{\wis{web} Next.js 16 + React 19 + assistant-ui + OpenUI/A2UI} \\[0.15em]
+    $\updownarrow$ \;\; AG-UI 1.0 / SSE \;\; $\updownarrow$ \\[0.15em]
+    \fbox{\wis{api / BFF} FastAPI + Pydantic + sse-starlette} \\[0.15em]
+    $\downarrow$ \; REST + events \; $\downarrow$ \\[0.15em]
+    \fbox{\wis{orchestrator} Temporal workflow; domain + stages} \\[0.15em]
+  \end{tabular}
+
+  \vspace{0.5em}
+  \begin{tabular}{@{}cc@{}}
+    \fbox{\wis{wigolo 0.3.4} + SearXNG + DDG} & \fbox{actuation Browser-Use / Skyvern / Agent-S} \\
+    \fbox{media ffmpeg/whisper OCR/Docling} & \fbox{model gateway Bifrost} \\
+  \end{tabular}
+
+  \vspace{0.5em}
+  \small Postgres $\cdot$ S3/SeaweedFS $\cdot$ Valkey $\cdot$ Langfuse/OTEL $\cdot$ Keycloak $\cdot$ OpenBao
+
+  \vspace{0.5em}
+  \raggedright\footnotesize
+  Orchestrator pipeline: \wis{intake $\rightarrow$ router $\rightarrow$ planner $\rightarrow$ acquisition $\rightarrow$ observation $\rightarrow$ evidence $\rightarrow$ policy $\rightarrow$ execution $\rightarrow$ verification $\rightarrow$ synthesis $\rightarrow$ report};
+  code map \wis{domain / application / ports / adapters / harness / config};
+  \textbf{dependency rule:} \wis{domain $\leftarrow$ application $\leftarrow$ adapters} (no framework imports in \wis{domain/}).
+\end{frame}
+
+\begin{frame}[shrink]{Runtime: read path and write path}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Read path (10 stages)}
+      \footnotesize
+      \begin{enumerate}
+        \item Intake $\rightarrow$ \wis{TaskSpec}
+        \item Route (read / write / monitor)
+        \item Plan (sub-questions, budget split)
+        \item Acquire ($\geq$K domains, labelled failures)
+        \item Observe (short signals + spans, never raw DOM)
+        \item Evidence (anchors, dedupe, consensus, freshness)
+        \item Policy (mode per action)
+        \item Synthesize (draft + citations + gaps)
+        \item Verify (span / contradiction / fidelity; $\leq$2 revises)
+        \item Publish (answer blocks + coverage + follow-ups)
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Write path (saga)}
+      \footnotesize
+      \wis{plan $\rightarrow$ sandbox execute $\rightarrow$ read-back verify $\rightarrow$ ActionCard approval $\rightarrow$ idempotent commit $\rightarrow$ outbox event $\rightarrow$ compensation on failure}.\\[0.4em]
+      Only reversible steps auto-compensate; irreversible steps require approval before commit and are never retried blindly.\\[0.4em]
+      \textbf{Durability}\\
+      one workflow per run; activity-level retries; idempotent keyed side effects; outbox (no dual writes); versioned workflows; append-only \wis{run\_events} (CQRS-lite); in-flight runs pin their manifest.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[shrink]{Evidence and accuracy engineering}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Evidence model}
+      \begin{itemize}\footnotesize
+        \item Claim extraction $\rightarrow$ anchor alignment (byte offsets, bbox, timestamps)
+        \item Graph: \wis{Source, Chunk, Claim, Anchor} + DKG \wis{Entity/Concept}; edges \wis{supports / contradicts / derived\_from}
+        \item Invariant: published claims have $\geq$1 \wis{supports} and 0 unresolved \wis{contradicts}
+        \item Per-run \textbf{LightRAG} dynamic knowledge graph; every node/edge keeps url + span + citation\_id
+        \item Safety: \textbf{Guardrails AI} \wis{nsfw\_text} + domain blocklist $\rightarrow$ wigolo \wis{exclude\_domains}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{Accuracy (8 mechanisms)}
+      \begin{itemize}\footnotesize
+        \item Consensus across $\geq$3 independent domains
+        \item Contradiction graph; no unresolved conflict at publish
+        \item Freshness gate vs requested window
+        \item Calibrated abstention (conformal thresholds on golden set; abstain $<$0.55 confidence)
+        \item Two-pass verification for low-confidence claims only
+        \item Judge audits: anytime-valid, label-balanced, human-calibrated
+        \item Report fidelity: narrative matches recorded state
+        \item Self-evolving query loop: \textbf{GPT-Researcher Deep Research} recursive sub-queries driven by graph gaps
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[shrink]{Agent harness and autonomy}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Harness components}
+      \footnotesize
+      \begin{itemize}
+        \item \textbf{Manifest}: immutable harness version (prompt, tools, encoder, policy; \wis{manifest\_hash})
+        \item \textbf{ContextBuilder}: sole prompt writer; 4 blocks (state, evidence, skill, scratchpad); stable prefix + append-only trajectory; actor never sees raw DOM
+        \item \textbf{Observation compiler}: full DOM/a11y $\rightarrow$ short signals + spans
+        \item \textbf{Policy engine}: top-down first-match; modes \wis{direct / verify / sandbox / clarify / approve / abstain}; policy as data, versioned
+        \item \textbf{Verifier} + \textbf{Skill registry} (signed, non-composing, typed I/O, behavioural eval, promotion/demotion)
+        \item \textbf{Budget manager}: steps / tokens / seconds / \$ / RPS; default deny
+      \end{itemize}
+      \vspace{0.3em}
+      \textbf{Loop:} observe $\rightarrow$ update $\rightarrow$ choose action $\rightarrow$ SDB $\rightarrow$ repeat.\\
+      \textbf{Stop:} goal satisfied; budget exhausted; verifier rejects twice; abstain threshold.\\
+      \textbf{Run budget:} 24 steps; 120k tokens; 180 s; \$0.15.
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{Autonomy is a level, not a binary}
+      \footnotesize
+      \begin{tabular}{@{}p{0.9cm}p{4.8cm}@{}}
+        \toprule
+        A0 & Assist (suggest only) \\
+        A1 & Supervised (every action approved) \\
+        A2 & Checkpointed (reads auto; writes approved) \\
+        A3 & Delegated (reversible writes in policy) \\
+        A4 & Autonomous-read (writes still gated) \\
+        A5 & Fully autonomous (writes under standing authority) \\
+        \bottomrule
+      \end{tabular}
+      \vspace{0.4em}\\
+      \textbf{v1 effective: A4. Roadmap target: A5.}\\
+      A5 requires signed, time-bounded \textbf{standing authority}: verbs, domains, spend ceiling, reversibility class, expiry, revocation key --- data, audited, revocable, never inferred by the model.\\ Human involvement is an \emph{exception path}.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[shrink]{Authorized access ladder + security}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Authorized access first} \footnotesize
+      \wis{classify(page) $\rightarrow$}
+      \begin{itemize}
+        \item 200 OK $\rightarrow$ extract
+        \item soft block $\rightarrow$ new session/profile, retry $\leq$2
+        \item IP block / 403 $\rightarrow$ proxy tier, retry
+        \item JS/SPA shell $\rightarrow$ browser tier, settle, extract
+        \item challenge $\rightarrow$ stealth $\rightarrow$ solver interface (off by default) $\rightarrow$ human takeover $\rightarrow$ labelled failure
+        \item hard deny / ToS $\rightarrow$ \textbf{stop, label, never retry}
+      \end{itemize}
+      Prefer official APIs; proxy tier: none $\rightarrow$ self-hosted egress pool $\rightarrow$ operator-supplied provider; per-domain rate limits; \wis{access\_outcome / challenge\_type / strategy\_used} recorded.\\
+      \textbf{Hard boundary:} no CAPTCHA farms, no credential sharing, no paywall circumvention, no dark-web/anonymity evasion; denied domains hard stop.
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{Security posture} \footnotesize
+      \begin{itemize}
+        \item Threat model: prompt injection (incl. visual); tool-call smuggling; provider misbinding; approval hijack; exfiltration; resource amplification; SSRF; skill supply chain
+        \item Dual-LLM quarantine for untrusted content; data/instruction separation
+        \item Single parse; canonical bytes; executed-byte hash; bound \wis{params\_hash}; ActionCard rebuilt from ground truth
+        \item Default-deny egress; least privilege; SSRF allowlist + DNS pinning; secrets in OpenBao; OIDC + RBAC; Postgres RLS; signed artefacts; SBOM; audit log
+        \item PII masked before model calls; retention + deletion propagate
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[shrink]{Stack: prototype (P0) and production target}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Prototype --- one machine, one command}
+      \footnotesize
+      \begin{itemize}
+        \item \wis{docker compose} or \wis{make dev}; services \wis{api} + \wis{wigolo}
+        \item \textbf{SQLite} + local \wis{./data}; append-only \wis{run\_events}
+        \item in-process FastAPI \wis{RunEngine} (asyncio + DB checkpoints); Temporal replaces runner later
+        \item wigolo + DuckDuckGo; direct OpenAI-compatible client
+        \item single user + optional API key; \wis{.env}; local files
+        \item UI = prebuilt FastAPI Swagger \wis{/docs}; assistant-ui app later
+        \item PDF + text only (pdfplumber); no proxy; no local LLM weights
+        \item Hardware: Ryzen 9 5900X, 62 GB RAM, \textbf{45 GB disk (binding)}, GPU driver inactive; disk hygiene mandatory
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{Core picks (pinned; OSS)}
+      \footnotesize
+      \begin{itemize}
+        \item Frontend: Next.js 16.4.6, React 19.3.1, TS, Tailwind 4, assistant-ui, AG-UI 1.0, Zod 4
+        \item API: FastAPI 0.165, Pydantic 2.14, sse-starlette 3.7
+        \item Orchestration: Temporal; pure Python domain
+        \item Acquisition: \textbf{wigolo 0.3.4}, SearXNG, DDG; Crawl4AI fallback
+        \item Actuation: Browser-Use 1.0.9, Skyvern 1.0.32+, Agent-S/CUGA, Steel
+        \item Models: \textbf{Bifrost} gateway; \textbf{all LLM roles = \wis{deeprelay/deepseek-v4.1-flash}}; local models optional
+        \item Media: ffmpeg, faster-whisper, pdfplumber/pypdf, Docling, Tesseract; WeasyPrint render
+        \item Data: Postgres 16, SeaweedFS/S3, Valkey; Keycloak; OpenBao; Langfuse + OTEL + Prometheus
+      \end{itemize}
+      \vspace{0.2em}
+      Licenses: permissive core; \textbf{exactly three AGPL-3.0: wigolo, Skyvern, SearXNG} (internal OK; review before distribution); non-OSS solver/proxy providers disabled by default.
+    \end{column}
+  \end{columns}
+  \vspace{0.3em}
+  \footnotesize\textbf{Rule P18 --- integration-first:} search GitHub/PyPI/npm/OSS first; prefer official SDK $\rightarrow$ library $\rightarrow$ framework $\rightarrow$ tested repo $\rightarrow$ thin adapter; pin versions; no commodity re-implementation; custom code only for differentiators + glue. No vector-RAG source of truth. No model fine-tuning. Contracts as code: Pydantic $\rightarrow$ JSON Schema $\rightarrow$ TS + Zod.
+\end{frame}
+
+\begin{frame}[shrink]{Reliability, SLOs, cost}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{SLOs (v1 targets)}
+      \footnotesize
+      \begin{tabular}{@{}ll@{}}
+        \toprule
+        Answer latency & p50 $\leq$8 s, p95 $\leq$25 s \\
+        Availability & 99.5\% monthly \\
+        Supported success & $\geq$85\% (200-task golden set) \\
+        Evidence precision & $\geq$95\% \\
+        Unsupported claims & \textbf{0 (hard gate)} \\
+        Cost / query & median $\leq$\$0.05, p95 $\leq$\$0.15 \\
+        Security suite & 100\% \\
+        \bottomrule
+      \end{tabular}
+      \vspace{0.4em}\\
+      \textbf{Reliability metrics:} RDC, VAF, GDS, MOP + agent-rot re-baselining.\\
+      \textbf{Degradation ladder:} full $\rightarrow$ no-browser $\rightarrow$ cache-only $\rightarrow$ answer-with-gaps $\rightarrow$ abstain; \wis{degraded[]} always set.\\
+      \textbf{Silent-failure detectors:} success-without-evidence; loop; cost anomaly; empty output; entropy collapse; coverage drop.\\
+      \textbf{Backpressure:} per-tenant caps; bounded queues; 429 + Retry-After; per-domain limits; global cost governor.
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{Cost \& capacity} \footnotesize
+      \wis{cost = tokens\_in $\times$ p\_in + tokens\_out $\times$ p\_out + browser\_s + proxy\_gb + storage}; per-stage metric.\\[0.3em]
+      Typical: ~40k in / 8k out per query, cascade; browser ~25\%; TTL caches; prompt-prefix cache.\\[0.3em]
+      \textbf{Latency budget p50 (s):} queue 0.1 + route 0.15 + plan 2 + acquire 3 + observe 1.5 + evidence 0.5 + first-token 1.5 + verify 1.\\[0.3em]
+      \textbf{Capacity (Little's law):} concurrency = rate $\times$ time. 30 runs/min $\times$ 90 s = \textbf{45 concurrent}; ~12 browser slots; 1.5$\times$ headroom = \textbf{18 browser workers}.\\[0.3em]
+      \textbf{Eval-driven development:} golden set $\rightarrow$ CI gate $\rightarrow$ canary 5\% $\rightarrow$ shadow $\rightarrow$ promote; confidence intervals; harness changes require eval delta. Unit + contract + integration + replay + eval + security + chaos + E2E; coverage $\geq$80\% / 95\% critical.\\[0.3em]
+      \textbf{DR:} Postgres PITR + object replication; RPO $\leq$15 min; RTO $\leq$1 h; quarterly restore drill.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[shrink]{Roadmap, acceptance, open items}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Phases P0--P6}
+      \footnotesize
+      \begin{tabular}{@{}p{1.7cm}p{4.2cm}@{}}
+        \toprule
+        P0 Foundation & compose, contracts, tracing, 50-task golden set \\
+        P1 Read path & search $\rightarrow$ fetch $\rightarrow$ observe $\rightarrow$ extract $\rightarrow$ synthesize \\
+        P2 Trust & verifier, coverage, confidence, evidence UI, export \\
+        P3 Robustness & security suite, degradation, replay, admin \\
+        P4 v1 launch & 200-task golden set, a11y, runbook \\
+        P5 Write path & approvals, read-back verify, sandbox; zero unverified writes \\
+        P6 Monitoring & schedules, diff, notifications; precision $\geq$95\% \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{v1 acceptance (10)}
+      \footnotesize
+      \begin{enumerate}
+        \item Cited answer p95 $<$25 s
+        \item Every claim clickable to exact span/crop/timestamp
+        \item Blocked/insufficient sources stated, not invented; \wis{challenge\_type} shown
+        \item Cost + elapsed visible, within budget
+        \item Replay produces same decision path under same harness version
+        \item Security suite passes
+        \item Markdown + PDF export preserve citations
+        \item WCAG 2.2 AA core flow
+        \item Same query via API + CLI
+        \item Legal/security sign-off
+      \end{enumerate}
+    \end{column}
+  \end{columns}
+  \vspace{0.4em}
+  \footnotesize\raggedright\sloppy
+  \textbf{Open items (non-blocking):} confirm model endpoint base URL / rate limits / pricing; actuation bake-off (Browser-Use vs Agent-S vs CUGA, 50 tasks $\times$ 3 seeds); local model + hardware; retention/deletion defaults; AGPL distribution decision; non-English UI. \textbf{Decision model:} internal-first, product later; AGPL accepted internally; compliance deferred but configurable; 18 principles P1--P18 enforced in CI; 17 ADRs + full FMEA/traceability in \wis{system\_design.md}.
+\end{frame}
+
+\end{document}

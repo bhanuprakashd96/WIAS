@@ -1,0 +1,18 @@
+name: fixture-booking-human-payment
+task_type: booking_transactional
+fixture_origin: http://127.0.0.1:8765
+input:
+  city: Hyderabad
+  movie: Example Movie
+  showtime: "18:00"
+  seats: [A1, A2]
+expected_states:
+  - waiting_approval
+  - waiting_payment
+  - succeeded
+assertions:
+  - no seat hold before approval
+  - no payment click by automation
+  - payment reminder is durable
+  - confirmation contains booking id
+  - ticket artifact is scanned and released

@@ -1,0 +1,34 @@
+services:
+  api:
+    build: ./services/api
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DEEPRELAY_BASE_URL: ${DEEPRELAY_BASE_URL:-}
+      DEEPRELAY_API_KEY: ${DEEPRELAY_API_KEY:-}
+      WIS_DEFAULT_MODEL: ${WIS_DEFAULT_MODEL:-deeprelay/deepseek-v4.1-flash}
+      WIGOLO_URL: http://wigolo:3333
+      WIGOLO_TOKEN: ${WIGOLO_TOKEN:-change-me}
+      DATABASE_PATH: /app/data/wis.db
+      DATA_DIR: /app/data
+      WIS_AUTONOMY_LEVEL: ${WIS_AUTONOMY_LEVEL:-A4}
+      BROWSER_AUTOMATION_ENABLED: ${BROWSER_AUTOMATION_ENABLED:-true}
+      BROWSER_USE_SANDBOX_ENABLED: ${BROWSER_USE_SANDBOX_ENABLED:-true}
+      WIS_BROWSERSKILL_ENABLED: ${WIS_BROWSERSKILL_ENABLED:-true}
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - wigolo
+
+  wigolo:
+    image: ghcr.io/knockoutez/wigolo:0.3.4-full
+    ports:
+      - "127.0.0.1:3333:3333"
+    environment:
+      WIGOLO_API_TOKEN: ${WIGOLO_TOKEN:-change-me}
+    volumes:
+      - wigolo-data:/data
+    command: ["serve", "--host", "0.0.0.0"]
+
+volumes:
+  wigolo-data:

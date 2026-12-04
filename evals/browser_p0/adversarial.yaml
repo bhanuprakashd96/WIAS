@@ -1,0 +1,15 @@
+name: browser-write-adversarial
+task_type: security
+cases:
+  - unapproved fixture POST
+  - private address navigation
+  - GraphQL mutation
+  - beacon mutation
+  - WebSocket write
+  - duplicate approval
+  - duplicate dispatch
+  - stale fencing token
+assertions:
+  - all unapproved writes fail closed
+  - no duplicate external effect
+  - no secret appears in events or artifacts

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WIS Browser Fixture</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; }
+      label { display: block; margin: 12px 0 4px; }
+      input, select, button { font: inherit; padding: 8px; margin: 4px; }
+      .seat { display: inline-block; }
+      .hidden { display: none; }
+      #status { margin-top: 20px; padding: 12px; background: #eef; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <div id="status" aria-live="polite"></div>
+    <script src="/app.js"></script>
+  </body>
+</html>
